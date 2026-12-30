@@ -1,0 +1,21 @@
+// Thử app máy tính đã đóng gói: node tests/app.cjs <đường dẫn LearnV.exe>, hoặc <electron> <thư mục mã>
+const { _electron } = require('playwright'), fs = require('fs'), ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
+(async () => {
+  const exe = require('path').resolve(process.argv[2]), src = process.argv[3], ud = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'learnv-')), run = () => _electron.launch({ executablePath: exe, args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--user-data-dir=' + ud, '--use-fake-device-for-media-stream', ...(src ? [src] : [])], timeout: 30000 });
+  let a = await run(), p = await a.firstWindow(); p.setDefaultTimeout(5000); const errs = []; p.on('pageerror', e => errs.push(e.message)); await p.waitForSelector('.cover');
+  ok(await p.title() === 'LearnV' && p.url() === 'app://learnv/', 'mở cửa sổ LearnV'); ok(!await p.isVisible('text=khung xem trước'), 'không báo khung xem trước');
+  await a.evaluate(({ shell }) => { global.opened = []; shell.openExternal = async u => { global.opened.push(u); }; });
+  await p.click('text=Xem thử với dữ liệu mẫu'); await p.click('#side >> text=Thẻ ghi nhớ'); await p.click('#dl h3 >> nth=0'); await p.click('.ttl'); await p.fill('#ttl-in', 'Tên trong app'); await p.keyboard.press('Enter');
+  await p.click('#side >> text=Cài đặt'); await p.waitForSelector('text=Hệ số điểm'); ok(await p.isVisible('text=Mọi thứ chỉ nằm trên máy này'), 'câu chữ đúng cho bản cài'); await p.click('text=Lấy API key'); await p.waitForTimeout(300); const op = await a.evaluate(() => global.opened); ok(op[0]?.startsWith('https://platform.claude.com') && a.windows().length === 1, 'link ngoài mở bằng trình duyệt: ' + op);
+  ok(await p.evaluate(async () => { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); return true; }).catch(e => false), 'dùng được micro'); ok(await p.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true }).then(() => false, () => true)), 'camera bị chặn');
+  ok(await p.evaluate(() => navigator.clipboard.writeText('x').then(() => true, () => false)), 'chép được'); ok(await p.evaluate(() => typeof require === 'undefined' && typeof process === 'undefined'), 'trang không chạm được vào máy');
+  const z = () => a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()); await a.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0].webContents; w.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] }); }); await p.waitForTimeout(200); ok(await z() > 1.05, 'Ctrl + phóng to ' + await z());
+  await p.selectOption('#s-lang', 'en'); await p.waitForSelector('#side >> text=Flashcards'); ok(true, 'đổi ngôn ngữ trong app'); await p.selectOption('#s-lang', 'vi'); await p.waitForSelector('#side >> text=Thẻ ghi nhớ');
+  // AI: gọi thật ra mạng với key giả, xem có qua được CORS không
+  await a.close(); a = await run(); p = await a.firstWindow(); p.setDefaultTimeout(5000); await p.waitForSelector('#side nav'); await p.click('#side >> text=Thẻ ghi nhớ'); await p.waitForSelector('#dl h3'); ok(await p.isVisible('#dl h3:has-text("Tên trong app")'), 'tắt mở lại dữ liệu vẫn còn');
+  const second = await run().then(async x => { await x.close(); return false; }, () => true); ok(second, 'mở lần hai không tạo cửa sổ thứ hai'); await p.screenshot({ path: 'app.png' }); 
+  ok(await a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), 'cửa sổ hiện ra');
+  const bk = require('path').join(ud, 'bk.json'); await a.evaluate(({ session }, f) => { session.defaultSession.on('will-download', (e, i) => i.setSavePath(f)); }, bk); await p.click('#side >> text=Cài đặt'); await p.click('[data-act=export]'); await p.waitForTimeout(1500); ok(fs.existsSync(bk) && JSON.parse(fs.readFileSync(bk, 'utf8')).decks.length > 0, 'tải bản sao lưu');
+  await p.evaluate(() => { location.href = 'https://example.com/'; }).catch(() => { }); await p.waitForTimeout(300); ok(p.url().startsWith('app://learnv/'), 'không bị dẫn ra trang khác trong app');
+  ok(!errs.length, 'không lỗi mã ' + errs); await a.close();
+})().catch(e => { console.log('CRASH', e.message.slice(0, 500)); process.exit(1); });

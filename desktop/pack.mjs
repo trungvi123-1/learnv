@@ -1,0 +1,9 @@
+// Đóng gói bộ cài Windows (cần makensis): node desktop/pack.mjs [node_modules] [thư mục ra] [thư mục chứa electron-v…-win32-x64.zip đã tải]
+import { createRequire } from 'node:module'; import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const here = import.meta.dirname, root = path.dirname(here), [nm = path.join(root, 'node_modules'), tmp = path.join(root, 'dist'), zip] = process.argv.slice(2).map(x => path.resolve(x)), req = createRequire(path.join(nm, 'x.js')), src = path.join(tmp, 'src');
+fs.mkdirSync(src, { recursive: true }); for (const [a, b] of [['desktop/main.js', 'main.js'], ['desktop/package.json', 'package.json'], ['learnv.html', 'index.html'], ['logo/learnv-icon-1024.png', 'icon.png']]) fs.copyFileSync(path.join(root, a), path.join(src, b));
+const { packager } = await import(pathToFileURL(req.resolve('@electron/packager')).href), keep = new Set(['vi', 'en-US', 'en-GB', 'zh-CN', 'ja', 'ko'].map(x => x + '.pak'));
+const [dir] = await packager({ dir: src, out: tmp, name: 'LearnV', platform: 'win32', arch: 'x64', asar: true, ...(zip ? { electronZipDir: zip } : {}), overwrite: true, icon: path.join(root, 'logo/learnv.ico'), electronVersion: req('electron/package.json').version, appVersion: '9.0.0', appCopyright: 'LearnV', win32metadata: { CompanyName: 'LearnV', FileDescription: 'LearnV', ProductName: 'LearnV', InternalName: 'LearnV' } });
+for (const f of fs.readdirSync(path.join(dir, 'locales'))) if (!keep.has(f)) fs.unlinkSync(path.join(dir, 'locales', f));
+const out = path.join(tmp, 'LearnV-Setup-9.exe'); execFileSync('makensis', ['-V2', '-INPUTCHARSET', 'UTF8', `-DSRC=${dir}`, `-DSEP=${path.sep}`, `-DOUT=${out}`, `-DICO=${path.join(root, 'logo/learnv.ico')}`, path.join(here, 'installer.nsi')], { stdio: 'inherit' });
+console.log(out, (fs.statSync(out).size / 1048576).toFixed(1) + ' MB');

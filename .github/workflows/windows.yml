@@ -1,0 +1,46 @@
+name: Bộ cài Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Cài NSIS nếu máy chưa có
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          "${env:ProgramFiles(x86)}\NSIS" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - run: npm run desktop
+      - name: Cài thử
+        shell: pwsh
+        run: |
+          $p = Start-Process -Wait -PassThru dist\LearnV-Setup-9.exe -ArgumentList '/S'
+          if ($p.ExitCode -ne 0) { throw "Bộ cài trả về $($p.ExitCode)" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\LearnV\LearnV.exe")) { throw 'Không thấy LearnV.exe sau khi cài' }
+      - name: Mở app vừa cài và thử
+        shell: pwsh
+        run: node tests/app.cjs "$env:LOCALAPPDATA\Programs\LearnV\LearnV.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LearnV-Setup
+          path: dist/LearnV-Setup-9.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anh-chup-app
+          path: app.png
+          if-no-files-found: ignore

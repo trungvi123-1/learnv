@@ -1,0 +1,9 @@
+node_modules/
+dist/
+web/
+tests/out/
+ban-hoc*.html
+learnv-ban-*.html
+*.exe
+*.zip
+.env
