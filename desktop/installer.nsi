@@ -1,6 +1,5 @@
 ; Bộ cài LearnV cho Windows 10/11 64-bit. Cài cho riêng người dùng, không cần quyền quản trị.
 Unicode true
-Target amd64-unicode
 SetCompressor /SOLID lzma
 !include MUI2.nsh
 !define DIR "$LOCALAPPDATA\Programs\LearnV"
